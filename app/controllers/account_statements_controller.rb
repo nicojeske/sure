@@ -9,14 +9,11 @@ class AccountStatementsController < ApplicationController
   before_action :ensure_statement_manager!, only: %i[index create update destroy link unlink reject]
 
   def index
-    accessible_account_ids = Current.user.accessible_accounts.select(:id)
     account_statements = Current.family.account_statements
       .with_attached_original_file
       .includes(:account, :suggested_account)
-    visible_storage_scope = Current.family.account_statements
-      .where(account_id: nil)
-      .or(Current.family.account_statements.where(account_id: accessible_account_ids))
-    linked_statement_scope = account_statements.with_account.where(account_id: accessible_account_ids).by_period
+    visible_storage_scope = Current.family.account_statements.viewable_by(Current.user)
+    linked_statement_scope = account_statements.viewable_by(Current.user).with_account.by_period
 
     @linked_account = linked_filter_account
     @linked_month = @linked_account ? linked_filter_month : nil
@@ -153,7 +150,7 @@ class AccountStatementsController < ApplicationController
     return if @statement.account && !require_account_permission!(@statement.account)
 
     redirect_path = @statement.account ? account_path(@statement.account, tab: "statements") : account_statements_path
-    if @statement.destroy
+    if destroy_statement
       redirect_to redirect_path, notice: t("account_statements.destroy.success")
     else
       redirect_back_or_to redirect_path, alert: t("account_statements.destroy.failure")
@@ -161,6 +158,13 @@ class AccountStatementsController < ApplicationController
   end
 
   private
+    # The foreign key refuses the DELETE when an import arrived after the
+    # model's check for imports.
+    def destroy_statement
+      @statement.destroy
+    rescue ActiveRecord::InvalidForeignKey
+      false
+    end
 
     def statement_tab_frame_request?(account = @statement&.account)
       account.present? &&

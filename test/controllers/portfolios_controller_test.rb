@@ -464,7 +464,9 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
   end
 
-  PORTFOLIO_QUERY_CEILING = 50
+  # Upstream's 50, plus the fork's one Paperless-connection lookup for the
+  # Receipts nav entry (ApplicationHelper#receipts_nav_item).
+  PORTFOLIO_QUERY_CEILING = 51
 
   private
     def enable_preview(user)

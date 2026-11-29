@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -712,7 +712,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
     t.datetime "updated_at", null: false
     t.uuid "import_id"
     t.text "notes"
-    t.boolean "excluded", default: false
+    t.boolean "excluded", default: false, null: false
     t.string "plaid_id"
     t.jsonb "locked_attributes", default: {}
     t.string "external_id"
@@ -826,6 +826,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
     t.string "provider_name"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "quoted_directly", default: false, null: false
     t.index ["from_currency", "to_currency"], name: "index_exchange_rate_pairs_on_pair_unique", unique: true
   end
 
@@ -898,6 +899,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
     t.jsonb "metadata", default: {}
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "account_statement_id"
+    t.index ["account_statement_id"], name: "index_family_documents_on_account_statement_id"
     t.index ["family_id"], name: "index_family_documents_on_family_id"
     t.index ["provider_file_id"], name: "index_family_documents_on_provider_file_id"
     t.index ["status"], name: "index_family_documents_on_status"
@@ -1846,6 +1849,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
     t.string "scopes", default: "", null: false
     t.datetime "created_at", null: false
     t.datetime "revoked_at"
+    t.string "code_challenge"
+    t.string "code_challenge_method"
     t.index ["application_id"], name: "index_oauth_access_grants_on_application_id"
     t.index ["resource_owner_id"], name: "index_oauth_access_grants_on_resource_owner_id"
     t.index ["token"], name: "index_oauth_access_grants_on_token", unique: true
@@ -2523,6 +2528,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
     t.datetime "updated_at", null: false
     t.uuid "security_id"
     t.boolean "provisional", default: false, null: false
+    t.boolean "carried_forward", default: false, null: false
     t.index ["security_id", "date", "currency"], name: "index_security_prices_on_security_id_and_date_and_currency", unique: true
   end
 
@@ -2685,6 +2691,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
     t.datetime "updated_at", null: false
     t.date "sync_start_date"
     t.jsonb "raw_balances_payload", default: []
+    t.datetime "liability_signs_fixed_at"
+    t.boolean "activities_fetch_failed", default: false, null: false
     t.index ["snaptrade_item_id", "snaptrade_account_id"], name: "index_snaptrade_accounts_on_item_and_snaptrade_account_id", unique: true, where: "(snaptrade_account_id IS NOT NULL)"
     t.index ["snaptrade_item_id"], name: "index_snaptrade_accounts_on_snaptrade_item_id"
   end
@@ -3346,6 +3354,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
   add_foreign_key "eval_results", "eval_samples"
   add_foreign_key "eval_runs", "eval_datasets"
   add_foreign_key "eval_samples", "eval_datasets"
+  add_foreign_key "family_documents", "account_statements", on_delete: :cascade
   add_foreign_key "family_documents", "families"
   add_foreign_key "family_exports", "families"
   add_foreign_key "family_merchant_associations", "families"
@@ -3397,7 +3406,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_110000) do
   add_foreign_key "import_sessions", "families"
   add_foreign_key "import_source_mappings", "families"
   add_foreign_key "import_source_mappings", "import_sessions", column: ["import_session_id", "family_id"], primary_key: ["id", "family_id"], name: "fk_import_source_mappings_session_family", on_delete: :cascade
-  add_foreign_key "imports", "account_statements", on_delete: :nullify
+  add_foreign_key "imports", "account_statements"
   add_foreign_key "imports", "families"
   add_foreign_key "imports", "import_sessions", column: ["import_session_id", "family_id"], primary_key: ["id", "family_id"], name: "fk_imports_session_family", on_delete: :cascade
   add_foreign_key "indexa_capital_accounts", "indexa_capital_items"
