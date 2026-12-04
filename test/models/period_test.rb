@@ -205,4 +205,12 @@ class PeriodTest < ActiveSupport::TestCase
     assert_equal "1 month", period.interval
     assert_equal "year", period.bar_interval
   end
+
+  test "key options list every preset without evaluating its date range" do
+    Current.stubs(:family).returns(families(:dylan_family))
+    Family.any_instance.expects(:earliest_activity_date).never
+
+    assert_equal Period::PERIODS.keys, Period.key_options.map(&:first)
+    assert_equal "All", Period.key_options.to_h.fetch("all_time")
+  end
 end

@@ -23,7 +23,7 @@ class MerchantsController < ApplicationController
     @chart_granularity = params[:granularity].presence_in(Transaction::ChartSeriesBuilder::GRANULARITIES)
 
     @pagy, @transactions = pagy(
-      @search.transactions_scope.reverse_chronological.includes(
+      @search.transactions_scope.merge(Entry.reverse_chronological).includes(
         { entry: :account }, :category, :merchant, :tags,
         { transfer_as_outflow: { inflow_transaction: { entry: :account } } },
         { transfer_as_inflow: { inflow_transaction: { entry: :account }, outflow_transaction: [ :category, { entry: :account } ] } }

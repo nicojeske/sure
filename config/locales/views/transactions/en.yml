@@ -425,6 +425,7 @@ en:
           attachment_without: Without attachment
           review_reviewed: Reviewed
           review_unreviewed: Not reviewed
+          budget: "Budget: %{name}"
         attachment_filter:
           with: With attachment
           without: Without attachment
