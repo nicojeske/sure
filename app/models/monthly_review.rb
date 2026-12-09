@@ -129,8 +129,10 @@ class MonthlyReview < ApplicationRecord
     true
   end
 
-  def prefetch_suggestions(user, include_transfers: false, retry_failed: false, limit: SuggestionPrefetch::LIMIT, &block)
-    SuggestionPrefetch.new(self, user: user, include_transfers: include_transfers, retry_failed: retry_failed, limit: limit).run(&block)
+  def prefetch_suggestions(user, include_transfers: false, retry_failed: false, redo_ready_before: nil, limit: SuggestionPrefetch::LIMIT, &block)
+    SuggestionPrefetch.new(
+      self, user: user, include_transfers: include_transfers, retry_failed: retry_failed, redo_ready_before: redo_ready_before, limit: limit
+    ).run(&block)
   end
 
   # Whether proposals can be built at all: a Paperless connection to read

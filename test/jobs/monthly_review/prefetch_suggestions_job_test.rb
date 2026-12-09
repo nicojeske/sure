@@ -15,10 +15,13 @@ class MonthlyReview::PrefetchSuggestionsJobTest < ActiveJob::TestCase
     MonthlyReview::PrefetchSuggestionsJob.perform_now(@review, @user, include_transfers: true)
   end
 
-  test "a forced run retries suggestions that failed before it started" do
+  test "a forced run retries failed and rebuilds ready suggestions from before it started" do
     started_at = 1.minute.ago
     MonthlyReview::SuggestionPrefetch.expects(:new)
-      .with(@review, user: @user, include_transfers: false, retry_failed: started_at, limit: MonthlyReview::PrefetchSuggestionsJob::BATCH_SIZE)
+      .with(
+        @review, user: @user, include_transfers: false, retry_failed: started_at, redo_ready_before: started_at,
+        limit: MonthlyReview::PrefetchSuggestionsJob::BATCH_SIZE
+      )
       .returns(stub(run: []))
 
     MonthlyReview::PrefetchSuggestionsJob.perform_now(@review, @user, force: true, started_at: started_at)

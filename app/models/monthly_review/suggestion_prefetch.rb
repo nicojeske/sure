@@ -8,21 +8,23 @@
 # TransactionAnnotationSuggestion.claim_for, which skips ready, applied,
 # reverted and in-flight rows. A stale pending row (its run died) is taken
 # over, and a failed one is retried only when `retry_failed` (the refresh
-# button; a Time retries only rows that failed before it). The card can
-# still re-run a stale pending or failed row itself.
+# button; a Time retries only rows that failed before it). The refresh
+# button also passes `redo_ready_before`, so ready rows built before it are
+# built again. The card can still re-run a stale pending or failed row itself.
 class MonthlyReview::SuggestionPrefetch
   LIMIT = 200
   # LLM failures in a row after which the provider is most likely down or
   # misconfigured. Paperless and receipt failures do not count.
   MAX_CONSECUTIVE_FAILURES = 3
 
-  attr_reader :review, :user, :include_transfers, :retry_failed, :limit
+  attr_reader :review, :user, :include_transfers, :retry_failed, :redo_ready_before, :limit
 
-  def initialize(review, user:, include_transfers: false, retry_failed: false, limit: LIMIT)
+  def initialize(review, user:, include_transfers: false, retry_failed: false, redo_ready_before: nil, limit: LIMIT)
     @review = review
     @user = user
     @include_transfers = include_transfers
     @retry_failed = retry_failed
+    @redo_ready_before = redo_ready_before
     @limit = limit
   end
 
@@ -84,7 +86,7 @@ class MonthlyReview::SuggestionPrefetch
 
       pairs.select do |entry, link|
         suggestion = existing[[ entry.id, hashes[entry.id] ]]
-        suggestion.nil? || suggestion.reclaimable?(retry_failed: retry_failed)
+        suggestion.nil? || suggestion.reclaimable?(retry_failed: retry_failed, redo_ready_before: redo_ready_before)
       end
     end
 
@@ -100,7 +102,7 @@ class MonthlyReview::SuggestionPrefetch
     def claim(entry, receipt_link)
       TransactionAnnotationSuggestion.claim_for(
         entry,
-        input_hash: input_hash(receipt_link), retry_failed: retry_failed,
+        input_hash: input_hash(receipt_link), retry_failed: retry_failed, redo_ready_before: redo_ready_before,
         family: family, source: "receipt", receipt_link: receipt_link
       )
     end

@@ -1,5 +1,6 @@
 # The refresh button: reads every receipt-backed card of the queue again in
-# the background, retrying the ones that failed.
+# the background, building ready proposals again and retrying failed ones.
+# Applied proposals stay as they are.
 class MonthlyReviews::PrefetchesController < ApplicationController
   include MonthlyReviewScoped
 

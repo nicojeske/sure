@@ -78,6 +78,30 @@ class MonthlyReview::SuggestionPrefetchTest < ActiveSupport::TestCase
     assert failed.reload.ready?
   end
 
+  test "rebuilds ready suggestions built before redo_ready_before but never applied ones" do
+    ready = entry_with_receipt("Ready", document_id: 1)
+    applied = entry_with_receipt("Applied", document_id: 2)
+    old_ready = existing_suggestion(ready, ready.transaction.receipt_links.first, status: "ready")
+    existing_suggestion(applied, applied.transaction.receipt_links.first, status: "applied")
+    TransactionAnnotationSuggestion.update_all(updated_at: 1.hour.ago)
+    expect_llm_calls(1)
+
+    assert_empty prefetch.run
+    assert_equal [ old_ready ], prefetch(redo_ready_before: Time.current).run
+    assert old_ready.reload.ready?
+    assert_empty prefetch(redo_ready_before: 1.minute.ago).run
+  end
+
+  test "a suggestion from an older prompt or content language does not block the receipt" do
+    entry = entry_with_receipt("Linked", document_id: 1)
+    entry.annotation_suggestions.create!(
+      family: @family, source: "receipt", status: "ready", receipt_link: entry.transaction.receipt_links.first, input_hash: "outdated"
+    )
+    expect_llm_calls(1)
+
+    assert_equal [ entry ], prefetch.run.map(&:entry)
+  end
+
   test "a receipt failure fails only its entry and does not trip the breaker" do
     entries = 5.times.map { |i| entry_with_receipt("Entry #{i}", document_id: i + 1, date: Date.new(2026, 10, i + 1)) }
     Provider::Paperless.any_instance.stubs(:document).raises(Provider::Paperless::Error.new("gone", :not_found))
