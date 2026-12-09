@@ -320,7 +320,7 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
   end
 
   test "a concurrent insert of the same input returns the existing suggestion" do
-    hash = TransactionAnnotationSuggestion.input_hash_for(:hint, "corer")
+    hash = suggester.input_hash(:hint, hint: "corer")
     existing = @entry.annotation_suggestions.create!(family: @family, source: "hint", status: "ready", input_hash: hash)
     ActiveRecord::Validations::UniquenessValidator.any_instance.stubs(:validate_each)
     TransactionAnnotationSuggestion.stubs(:find_by).returns(nil)
@@ -365,6 +365,37 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     @provider.unstub(:suggest_transaction_annotation)
     stub_annotation(annotation(name: "Corer"))
     assert suggester.request_suggestion(@entry, hint: "corer").ready?
+  end
+
+  test "a requested suggestion is built again when asked to regenerate" do
+    @provider.expects(:suggest_transaction_annotation).twice.returns(success(annotation(name: "Corer")), success(annotation(name: "Apfelentkerner")))
+    ready = suggester.request_suggestion(@entry, hint: "corer")
+
+    travel 1.second do
+      regenerated = suggester.request_suggestion(@entry, hint: "corer", regenerate: true)
+
+      assert_equal ready, regenerated
+      assert_equal "Apfelentkerner", regenerated.payload["name"]
+    end
+  end
+
+  test "a new content language builds the proposal again and retires the old one" do
+    @provider.expects(:suggest_transaction_annotation).twice.returns(success(annotation(name: "Corer")))
+    english = suggester.request_suggestion(@entry, hint: "corer")
+    assert suggester.current?(english)
+
+    @family.update!(ai_content_language: (@family.ai_content_locale_for(@user) == "de" ? "en" : "de"))
+    german = suggester.request_suggestion(@entry, hint: "corer")
+
+    assert_not_equal english, german
+    assert_not suggester.current?(english)
+    assert suggester.current?(german)
+  end
+
+  test "a learned proposal is always current" do
+    learned = @entry.annotation_suggestions.create!(family: @family, source: "learned", status: "ready", input_hash: "old")
+
+    assert suggester.current?(learned)
   end
 
   test "sends redacted, truncated receipt text and the hint wins in one call" do

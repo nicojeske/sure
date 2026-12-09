@@ -169,7 +169,7 @@ class MonthlyReview::SuggestionPrefetchTest < ActiveSupport::TestCase
     def existing_suggestion(entry, link, status:)
       TransactionAnnotationSuggestion.create!(
         entry: entry, family: @family, source: "receipt", status: status, receipt_link: link,
-        input_hash: Transaction::AnnotationSuggester.input_hash(:receipt, receipt_link: link)
+        input_hash: Transaction::AnnotationSuggester.new(@family, user: @user).input_hash(:receipt, receipt_link: link)
       )
     end
 

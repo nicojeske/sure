@@ -47,7 +47,7 @@ module MonthlyReviewTestHelper
   def ready_suggestion(entry, source: "receipt", receipt_link: nil, status: "ready", hint: nil, **payload)
     TransactionAnnotationSuggestion.create!(
       entry: entry, family: @family, source: source, status: status, receipt_link: receipt_link, hint_text: hint,
-      input_hash: Transaction::AnnotationSuggester.input_hash(source.to_sym, receipt_link: receipt_link, hint: hint),
+      input_hash: Transaction::AnnotationSuggester.new(@family, user: @user).input_hash(source.to_sym, receipt_link: receipt_link, hint: hint),
       payload: { "confidence" => 0.9 }.merge(payload.stringify_keys)
     )
   end

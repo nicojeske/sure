@@ -185,8 +185,17 @@ class MonthlyReviewTest < ActiveSupport::TestCase
 
     hinted = create_transaction(account: @account, date: Date.new(2026, 10, 6), amount: 20)
     hinted.transaction.receipt_links.create!(paperless_connection: paperless_connections(:one), document_id: 6, status: "linked", score: 0.9)
-    TransactionAnnotationSuggestion.create!(entry: hinted, family: @family, source: "hint", status: "ready", hint_text: "milk", input_hash: "hinted", payload: {})
+    hinted_link = hinted.transaction.receipt_links.first
+    TransactionAnnotationSuggestion.create!(
+      entry: hinted, family: @family, source: "hint", status: "ready", hint_text: "milk", receipt_link: hinted_link, payload: {},
+      input_hash: Transaction::AnnotationSuggester.new(@family, user: user).input_hash(:hint, receipt_link: hinted_link, hint: "milk")
+    )
     assert_nil @review.read_receipt_later(hinted, user)
+
+    outdated = create_transaction(account: @account, date: Date.new(2026, 10, 8), amount: 20)
+    outdated.transaction.receipt_links.create!(paperless_connection: paperless_connections(:one), document_id: 8, status: "linked", score: 0.9)
+    TransactionAnnotationSuggestion.create!(entry: outdated, family: @family, source: "hint", status: "ready", hint_text: "milk", input_hash: "outdated", payload: {})
+    assert_enqueued_with(job: MonthlyReview::ReadReceiptJob) { assert @review.read_receipt_later(outdated, user) }
 
     reviewed = create_transaction(account: @account, date: Date.new(2026, 10, 7), amount: 20)
     reviewed.transaction.receipt_links.create!(paperless_connection: paperless_connections(:one), document_id: 7, status: "linked", score: 0.9)

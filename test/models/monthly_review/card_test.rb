@@ -84,6 +84,19 @@ class MonthlyReview::CardTest < ActiveSupport::TestCase
     assert_equal receipt, card_for(@entry, suggestion_id: receipt.id).suggestion
   end
 
+  test "a proposal built with an older prompt or content language is not offered again" do
+    link = link_receipt(@entry, document_id: 1)
+    receipt = ready_suggestion(@entry, receipt_link: link, name: "Groceries")
+    hint = ready_suggestion(@entry, source: "hint", receipt_link: link, hint: "milk", name: "Milk")
+    forbid_llm
+    assert_equal :proposal, card_for(@entry).state
+
+    receipt.update_columns(input_hash: "outdated-receipt")
+    hint.update_columns(input_hash: "outdated-hint")
+
+    assert_equal :unread, card_for(@entry).state
+  end
+
   test "a proposed change is selectable and the others stay unchanged" do
     link = link_receipt(@entry, document_id: 1)
     ready_suggestion(@entry, receipt_link: link, name: "Groceries", new_merchant_name: "Edeka")

@@ -106,7 +106,7 @@ class MonthlyReview::SuggestionPrefetch
     end
 
     def input_hash(receipt_link)
-      Transaction::AnnotationSuggester.input_hash(:receipt, receipt_link: receipt_link)
+      suggester.input_hash(:receipt, receipt_link: receipt_link)
     end
 
     def suggester

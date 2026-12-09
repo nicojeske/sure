@@ -148,10 +148,12 @@ class MonthlyReview < ApplicationRecord
 
     link = Transaction::AnnotationSuggester.receipt_choice(entry.transaction).link
     return nil if link.nil? || link.paperless_connection_id != family.paperless_connection.id
-    return nil if entry.annotation_suggestions.hint.not_edited.where(status: MonthlyReview::Card::OPEN_STATUSES).exists?
+    suggester = Transaction::AnnotationSuggester.new(family, user: user)
+    open_hints = entry.annotation_suggestions.hint.not_edited.where(status: MonthlyReview::Card::OPEN_STATUSES).includes(:receipt_link)
+    return nil if open_hints.any? { |suggestion| suggester.current?(suggestion) }
 
     suggestion = TransactionAnnotationSuggestion.claim_for(
-      entry, input_hash: Transaction::AnnotationSuggester.input_hash(:receipt, receipt_link: link),
+      entry, input_hash: suggester.input_hash(:receipt, receipt_link: link),
       family: family, source: "receipt", receipt_link: link
     )
     ReadReceiptJob.perform_later(suggestion, user) if suggestion
