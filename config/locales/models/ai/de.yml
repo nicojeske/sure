@@ -13,6 +13,7 @@ de:
       user_disabled:
         member: "Für %{feature} muss KI eingeschaltet sein. Das geht über den KI-Assistenten."
     consent_rows:
+      annotate_transaction: "Monatsprüfung"
       bill_setup: "Rechnungen"
       categorize: "Kategorien"
       chat: "Chat"
@@ -27,8 +28,12 @@ de:
       looked_up_financial_data: "Die Finanzdaten, die der Assistent für eine Antwort abruft"
       merchant_names: "Händlernamen"
       provider_category_hints: "Kategorien, die deine Bank vorschlägt"
+      receipt_text: "Der Text des Belegs der Buchung aus Paperless"
+      review_hint: "Der Hinweis, den du auf einer Prüfkarte tippst"
+      reviewed_examples: "Wie du ähnliche geprüfte Buchungen beschriftet hast"
       search_query: "Dein Suchtext"
       stored_document_text: "Der Text der Kontoauszüge in deinem Kontoauszug-Tresor"
+      tag_names: "Die Namen deiner Tags"
       transaction_amounts: "Transaktionsbeträge"
       transaction_dates: "Transaktionsdaten"
       transaction_names: "Transaktionsnamen"

@@ -1,5 +1,5 @@
 # The rule a reviewer's hint asked for ("always map EON to Strom"), between
-# the provider's raw Provider::LlmConcept::RuleProposal and the card's
+# the generation's raw Ai::Generations::AnnotateTransaction::RuleProposal and the card's
 # MonthlyReview::RuleSuggestion. It is stored in a hint suggestion's payload
 # as "rule_proposal" => { "conditions", "actions", "pattern_key" } with the
 # same condition and action hashes RulesController#new prefills, names

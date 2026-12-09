@@ -45,7 +45,7 @@ class MonthlyReview::CardTest < ActiveSupport::TestCase
 
   test "without an LLM provider an unread receipt shows no proposal and does not wait" do
     link_receipt(@entry, document_id: 1)
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
+    use_no_ai
 
     card = card_for(@entry)
 

@@ -4,6 +4,8 @@ class MonthlyReview::SuggestionPrefetchTest < ActiveSupport::TestCase
   include EntriesTestHelper
   include SqlQueryCapture
 
+  ai_capsule!
+
   setup do
     @user = users(:family_admin)
     @family = @user.family
@@ -11,8 +13,10 @@ class MonthlyReview::SuggestionPrefetchTest < ActiveSupport::TestCase
     @family.accounts.each { |account| account.entries.delete_all }
     @connection = paperless_connections(:one)
     @review = MonthlyReview.for(@family, Date.new(2026, 10, 15))
+    # Answers each annotate_transaction request with the answer's JSON.
     @provider = mock("llm")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(@provider)
+    use_ai_routes
+    stub_ai(:annotate_transaction) { |request| @provider.suggest_transaction_annotation(request) }
     Provider::Paperless.any_instance.stubs(:document).returns({ "content" => "Total 20.00" })
   end
 
@@ -124,7 +128,7 @@ class MonthlyReview::SuggestionPrefetchTest < ActiveSupport::TestCase
   test "stops after repeated provider failures" do
     5.times { |i| entry_with_receipt("Entry #{i}", document_id: i + 1, date: Date.new(2026, 10, i + 1)) }
     @provider.expects(:suggest_transaction_annotation).times(MonthlyReview::SuggestionPrefetch::MAX_CONSECUTIVE_FAILURES)
-      .returns(Provider::Response.new(success?: false, data: nil, error: StandardError.new("down")))
+      .raises(Ai::Error::InvalidOutput.new("down"))
 
     suggestions = nil
     assert_difference -> { DebugLogEntry.where(source: "MonthlyReview::SuggestionPrefetch").count }, 1 do
@@ -150,10 +154,10 @@ class MonthlyReview::SuggestionPrefetchTest < ActiveSupport::TestCase
 
   test "does nothing without an LLM provider or Paperless connection" do
     entry_with_receipt("Linked", document_id: 1)
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
+    use_no_ai
     assert_empty prefetch.run
 
-    Provider::Registry.stubs(:preferred_llm_provider).returns(@provider)
+    use_ai_routes
     @connection.destroy
     @family.reload
     @provider.expects(:suggest_transaction_annotation).never
@@ -198,10 +202,10 @@ class MonthlyReview::SuggestionPrefetchTest < ActiveSupport::TestCase
     end
 
     def expect_llm_calls(count)
-      result = Provider::LlmConcept::TransactionAnnotation.new(
+      answer = {
         name: "Coffee", merchant_name: nil, category_name: nil, tag_names: [], notes: nil,
-        receipt_total: nil, split: nil, confidence: 0.8, rationale: nil
-      )
-      @provider.expects(:suggest_transaction_annotation).times(count).returns(Provider::Response.new(success?: true, data: result, error: nil))
+        receipt_total: nil, split: nil, confidence: 0.8, rationale: nil, rule_proposal: nil
+      }
+      @provider.expects(:suggest_transaction_annotation).times(count).returns(answer)
     end
 end

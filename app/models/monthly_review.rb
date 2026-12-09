@@ -135,10 +135,10 @@ class MonthlyReview < ApplicationRecord
     ).run(&block)
   end
 
-  # Whether proposals can be built at all: a Paperless connection to read
-  # receipts from and an LLM provider to read them.
-  def suggestions_available?
-    family.paperless_configured? && Provider::Registry.preferred_llm_provider.present?
+  # Whether proposals can be built for `user` at all: a Paperless connection
+  # to read receipts from and the AI to read them (annotate_transaction).
+  def suggestions_available?(user)
+    family.paperless_configured? && Ai.available?(:annotate_transaction, family: family, user: user)
   end
 
   # Starts reading the entry's receipt in the background when the card has a
@@ -146,7 +146,7 @@ class MonthlyReview < ApplicationRecord
   # twice alongside the prefetch. Returns the claimed pending suggestion, or
   # nil when there was nothing to start.
   def read_receipt_later(entry, user)
-    return nil if entry.reviewed? || !suggestions_available?
+    return nil if entry.reviewed? || !suggestions_available?(user)
 
     link = Transaction::AnnotationSuggester.receipt_choice(entry.transaction).link
     return nil if link.nil? || link.paperless_connection_id != family.paperless_connection.id

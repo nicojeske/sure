@@ -69,7 +69,7 @@ class MonthlyReviews::CardsControllerTest < ActionDispatch::IntegrationTest
 
   test "without an LLM provider an unread receipt says it can't be read instead of waiting" do
     link_receipt(@first, document_id: 1)
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
+    use_no_ai
 
     assert_no_enqueued_jobs(only: MonthlyReview::ReadReceiptJob) do
       get monthly_review_card_url(@review, entry_id: @first.id)
@@ -292,7 +292,10 @@ class MonthlyReviews::CardsControllerTest < ActionDispatch::IntegrationTest
     Provider::Paperless.any_instance.stubs(:document).with(7).returns({ "content" => "Espresso 9.99" })
     stub_llm(name: "Espresso beans")
 
-    patch monthly_review_card_url(@review), params: { decision: "suggest", entry_id: @first.id, receipt_link_id: link.id }
+    assert_enqueued_with(job: MonthlyReview::ReadReceiptJob) do
+      patch monthly_review_card_url(@review), params: { decision: "suggest", entry_id: @first.id, receipt_link_id: link.id }
+    end
+    perform_enqueued_jobs
 
     suggestion = @first.annotation_suggestions.sole
     assert suggestion.ready?
@@ -309,7 +312,9 @@ class MonthlyReviews::CardsControllerTest < ActionDispatch::IntegrationTest
     patch monthly_review_card_url(@review), params: { decision: "suggest", entry_id: @first.id, receipt_link_id: link.id }
     assert_equal "Coffee", ready.reload.payload["name"]
 
-    patch monthly_review_card_url(@review), params: { decision: "suggest", entry_id: @first.id, receipt_link_id: link.id, regenerate: "1" }
+    perform_enqueued_jobs do
+      patch monthly_review_card_url(@review), params: { decision: "suggest", entry_id: @first.id, receipt_link_id: link.id, regenerate: "1" }
+    end
     assert_equal "Espresso beans", ready.reload.payload["name"]
     assert_redirected_to monthly_review_card_path(@review, entry_id: @first.id, suggestion_id: ready.id)
   end

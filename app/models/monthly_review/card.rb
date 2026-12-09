@@ -53,10 +53,10 @@ class MonthlyReview::Card
     resolve
   end
 
-  # The card has a receipt to read, but no LLM provider or Paperless
-  # connection to read it with.
+  # The card has a receipt to read, but no AI or Paperless connection to read
+  # it with.
   def reading_unavailable?
-    state == :empty && suggestion.nil? && receipt_choice.link.present? && !review.suggestions_available?
+    state == :empty && suggestion.nil? && receipt_choice.link.present? && !review.suggestions_available?(user)
   end
 
   def edited?
@@ -237,7 +237,7 @@ class MonthlyReview::Card
 
     def state_for(suggestion)
       if suggestion.nil?
-        return :unread if receipt_choice.link && review.suggestions_available?
+        return :unread if receipt_choice.link && review.suggestions_available?(user)
         return :receipt_choice if receipt_choice.candidates.any?
         return :empty
       end

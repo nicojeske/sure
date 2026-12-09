@@ -173,7 +173,7 @@ class MonthlyReviewTest < ActiveSupport::TestCase
 
   test "read_receipt_later claims an unread receipt once and skips reviewed or hinted entries" do
     user = users(:family_admin)
-    Provider::Registry.stubs(:preferred_llm_provider).returns(mock("llm"))
+    use_ai_routes
     entry = create_transaction(account: @account, date: Date.new(2026, 10, 5), amount: 20)
     link = entry.transaction.receipt_links.create!(paperless_connection: paperless_connections(:one), document_id: 5, status: "linked", score: 0.9)
 
@@ -204,7 +204,7 @@ class MonthlyReviewTest < ActiveSupport::TestCase
   end
 
   test "read_receipt_later does nothing without an LLM provider" do
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
+    use_no_ai
     entry = create_transaction(account: @account, date: Date.new(2026, 10, 5), amount: 20)
     entry.transaction.receipt_links.create!(paperless_connection: paperless_connections(:one), document_id: 5, status: "linked", score: 0.9)
 

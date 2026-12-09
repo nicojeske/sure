@@ -13,6 +13,7 @@ en:
       user_disabled:
         member: "%{feature} needs AI turned on. You can turn it on from the AI assistant."
     consent_rows:
+      annotate_transaction: Monthly review
       bill_setup: Bills
       categorize: Categories
       chat: Chat
@@ -27,8 +28,12 @@ en:
       looked_up_financial_data: The financial data the assistant looks up to answer
       merchant_names: Merchant names
       provider_category_hints: Categories your bank suggests
+      receipt_text: The text of the transaction's receipt from Paperless
+      review_hint: The hint you type on a review card
+      reviewed_examples: How you annotated similar reviewed transactions
       search_query: Your search text
       stored_document_text: The text of statements stored in your vault
+      tag_names: Your tag names
       transaction_amounts: Transaction amounts
       transaction_dates: Transaction dates
       transaction_names: Transaction names

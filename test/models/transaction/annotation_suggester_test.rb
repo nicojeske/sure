@@ -2,10 +2,13 @@ require "test_helper"
 
 class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
   include EntriesTestHelper
+  include ActiveJob::TestHelper
+
+  ai_capsule!
 
   Suggester = Transaction::AnnotationSuggester
-  Annotation = Provider::LlmConcept::TransactionAnnotation
-  Part = Provider::LlmConcept::TransactionAnnotationSplit
+  Annotation = Ai::Generations::AnnotateTransaction::Annotation
+  Part = Ai::Generations::AnnotateTransaction::Split
 
   setup do
     @user = users(:family_admin)
@@ -13,8 +16,11 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     @entry = create_transaction(name: "AMAZON MKTPL 123", amount: 20, currency: "USD")
     @kitchen = @family.categories.create!(name: "Kitchen", color: "#00ff00")
     @outdoor = @family.categories.create!(name: "Outdoor", color: "#0000ff")
+    # Answers each annotate_transaction request: suggest_transaction_annotation(request)
+    # returns the answer's JSON.
     @provider = mock("llm")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(@provider)
+    use_ai_routes
+    stub_ai(:annotate_transaction) { |request| @provider.suggest_transaction_annotation(request) }
   end
 
   test "resolves names to the family's own records and drops unknown ones" do
@@ -111,8 +117,9 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     create_transaction(name: "AMAZON MKTPL 123")
     create_transaction(name: "Something else").mark_reviewed!(@user)
 
-    @provider.expects(:suggest_transaction_annotation).with do |**args|
-      assert_equal [ { name: "AMAZON MKTPL 123", category: "Kitchen", tags: [], notes: "Kitchen stuff" } ], args[:examples]
+    @provider.expects(:suggest_transaction_annotation).with do |request|
+      examples = request.input[/EXAMPLES FROM THE USER'S REVIEWED TRANSACTIONS:\n(.*?)(\n\n|\z)/m, 1].lines.map(&:strip)
+      assert_equal [ { name: "AMAZON MKTPL 123", category: "Kitchen", tags: [], notes: "Kitchen stuff" }.to_json ], examples
       true
     end.returns(success(annotation))
 
@@ -123,9 +130,9 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     @family.update!(locale: "fr", ai_content_language: "de")
     @user.update!(locale: "en")
 
-    @provider.expects(:suggest_transaction_annotation).with do |**args|
-      assert_equal "de", args[:content_locale]
-      assert_equal "en", args[:locale]
+    @provider.expects(:suggest_transaction_annotation).with do |request|
+      assert_includes request.instructions.squish, "- name: a short description of what was bought or paid for, in German (de)."
+      assert_includes request.instructions.squish, "rationale is one short sentence in English (en)."
       true
     end.returns(success(annotation))
 
@@ -136,20 +143,20 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     @family.update!(locale: "fr", ai_content_language: nil)
     @user.update!(locale: "en")
 
-    @provider.expects(:suggest_transaction_annotation).with do |**args|
-      assert_equal "en", args[:content_locale]
-      assert_equal "en", args[:locale]
+    @provider.expects(:suggest_transaction_annotation).with do |request|
+      assert_includes request.instructions.squish, "- name: a short description of what was bought or paid for, in English (en)."
+      assert_includes request.instructions.squish, "rationale is one short sentence in English (en)."
       true
     end.returns(success(annotation))
 
     suggester.suggest_from_hint(@entry, "corer")
   end
 
-  test "tells the provider which fields a rule set" do
+  test "tells the AI which fields a rule set" do
     @entry.transaction.enrich_attribute(:category_id, @kitchen.id, source: "rule")
 
-    @provider.expects(:suggest_transaction_annotation).with do |**args|
-      assert_equal %w[category], args[:rule_set_fields]
+    @provider.expects(:suggest_transaction_annotation).with do |request|
+      assert_includes request.instructions.squish, "- category_name: set by the user's rules."
       true
     end.returns(success(annotation))
 
@@ -248,10 +255,10 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     assert_nil suggester.suggest_from_receipt(entry, receipt_links(:linked_one)).payload["rule_proposal"]
   end
 
-  test "a provider failure is recorded on the suggestion and in the debug log" do
-    @provider.stubs(:suggest_transaction_annotation).returns(Provider::Response.new(success?: false, data: nil, error: Provider::Error.new("boom")))
+  test "an AI failure is recorded on the suggestion and in the debug log" do
+    @provider.stubs(:suggest_transaction_annotation).raises(Ai::Error::InvalidOutput.new("boom"))
 
-    suggestion = assert_difference "DebugLogEntry.count", 1 do
+    suggestion = assert_difference -> { DebugLogEntry.where(category: "ai_annotation").count }, 1 do
       suggester.suggest_from_hint(@entry, "corer")
     end
 
@@ -329,63 +336,54 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     assert_equal existing, suggester.suggest_from_hint(@entry, "corer")
   end
 
-  test "a requested suggestion is claimed first, so a concurrent request does not call the LLM" do
-    second = suggester
-    entry = @entry
-    response = success(annotation(name: "Corer"))
-    concurrent = nil
-    calls = 0
-    provider = Object.new
-    provider.define_singleton_method(:suggest_transaction_annotation) do |**|
-      calls += 1
-      concurrent = second.request_suggestion(entry, hint: "corer")
-      response
+  test "a requested suggestion is claimed and built by a job, so a second request does not call the AI" do
+    @provider.expects(:suggest_transaction_annotation).once.returns(success(annotation(name: "Corer")))
+
+    first = second = nil
+    assert_enqueued_jobs 1, only: MonthlyReview::ReadReceiptJob do
+      first = suggester.request_suggestion(@entry, hint: "corer")
+      second = suggester.request_suggestion(@entry, hint: "corer")
     end
-    Provider::Registry.stubs(:preferred_llm_provider).returns(provider)
+    assert first.pending?
+    assert_equal first, second
 
-    first = suggester.request_suggestion(@entry, hint: "corer")
-
-    assert_equal 1, calls
-    assert_equal first, concurrent
-    assert concurrent.pending?
-    assert first.ready?
+    perform_enqueued_jobs
+    assert first.reload.ready?
+    assert_equal "Corer", first.payload["name"]
   end
 
   test "a requested suggestion reuses a stored result and retries a failed one only when asked" do
     stub_annotation(annotation(name: "Corer"))
-    ready = suggester.request_suggestion(@entry, hint: "corer")
-    assert_equal ready, suggester.request_suggestion(@entry, hint: " Corer ")
+    ready = perform_enqueued_jobs { suggester.request_suggestion(@entry, hint: "corer") }
+    assert ready.reload.ready?
+    assert_no_enqueued_jobs { assert_equal ready, suggester.request_suggestion(@entry, hint: " Corer ") }
 
-    @provider.unstub(:suggest_transaction_annotation)
-    @provider.expects(:suggest_transaction_annotation).never
     ready.update!(status: "failed", error: "boom")
+    assert_no_enqueued_jobs { assert suggester.request_suggestion(@entry, hint: "corer", retry_failed: false).failed? }
 
-    assert suggester.request_suggestion(@entry, hint: "corer", retry_failed: false).failed?
-
-    @provider.unstub(:suggest_transaction_annotation)
-    stub_annotation(annotation(name: "Corer"))
-    assert suggester.request_suggestion(@entry, hint: "corer").ready?
+    retried = perform_enqueued_jobs { suggester.request_suggestion(@entry, hint: "corer") }
+    assert retried.reload.ready?
   end
 
   test "a requested suggestion is built again when asked to regenerate" do
     @provider.expects(:suggest_transaction_annotation).twice.returns(success(annotation(name: "Corer")), success(annotation(name: "Apfelentkerner")))
-    ready = suggester.request_suggestion(@entry, hint: "corer")
+    ready = perform_enqueued_jobs { suggester.request_suggestion(@entry, hint: "corer") }
 
     travel 1.second do
-      regenerated = suggester.request_suggestion(@entry, hint: "corer", regenerate: true)
+      regenerated = perform_enqueued_jobs { suggester.request_suggestion(@entry, hint: "corer", regenerate: true) }
 
       assert_equal ready, regenerated
-      assert_equal "Apfelentkerner", regenerated.payload["name"]
+      assert_equal "Apfelentkerner", regenerated.reload.payload["name"]
     end
   end
 
   test "a new content language builds the proposal again and retires the old one" do
     @provider.expects(:suggest_transaction_annotation).twice.returns(success(annotation(name: "Corer")))
-    english = suggester.request_suggestion(@entry, hint: "corer")
+    english = perform_enqueued_jobs { suggester.request_suggestion(@entry, hint: "corer") }
     assert suggester.current?(english)
 
     @family.update!(ai_content_language: (@family.ai_content_locale_for(@user) == "de" ? "en" : "de"))
-    german = suggester.request_suggestion(@entry, hint: "corer")
+    german = perform_enqueued_jobs { suggester.request_suggestion(@entry, hint: "corer") }
 
     assert_not_equal english, german
     assert_not suggester.current?(english)
@@ -405,11 +403,12 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     Provider::Paperless.any_instance.expects(:document).with(101).returns({ "id" => 101, "content" => ocr })
     Provider::Paperless.any_instance.expects(:file).never
 
-    @provider.expects(:suggest_transaction_annotation).with do |**args|
-      assert_equal "latte", args[:hint]
-      assert_operator args[:receipt_text].length, :<=, Suggester::MAX_RECEIPT_CHARS
-      assert_no_match(/DE89|example\.com|1234567/, args[:receipt_text])
-      assert_includes args[:receipt_text], "[redacted]"
+    @provider.expects(:suggest_transaction_annotation).with do |request|
+      assert_includes request.input, "USER HINT:\nlatte\n"
+      receipt_text = request.input[/RECEIPT TEXT:\n(.*?)\n\n/m, 1]
+      assert_operator receipt_text.length, :<=, Suggester::MAX_RECEIPT_CHARS
+      assert_no_match(/DE89|example\.com|1234567/, receipt_text)
+      assert_includes receipt_text, "[redacted]"
       true
     end.returns(success(annotation))
 
@@ -502,8 +501,12 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
       @provider.stubs(:suggest_transaction_annotation).returns(success(result))
     end
 
+    # The answer's JSON for an Annotation, as the model would send it.
     def success(data)
-      Provider::Response.new(success?: true, data: data, error: nil)
+      data.to_h.merge(
+        split: data.split&.map(&:to_h),
+        rule_proposal: data.rule_proposal&.to_h
+      )
     end
 
     def annotation(**attributes)
@@ -514,7 +517,7 @@ class Transaction::AnnotationSuggesterTest < ActiveSupport::TestCase
     end
 
     def proposal(conditions:, actions:)
-      Provider::LlmConcept::RuleProposal.new(conditions: conditions, actions: actions)
+      Ai::Generations::AnnotateTransaction::RuleProposal.new(conditions: conditions, actions: actions)
     end
 
     def condition(field, operator, value)

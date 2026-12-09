@@ -36,7 +36,9 @@ class MonthlyReviews::ReceiptSearchesControllerTest < ActionDispatch::Integratio
     Provider::Paperless.any_instance.stubs(:document).with(42).returns({ "id" => 42, "content" => "Edeka 23,45" })
     stub_llm(name: "Groceries")
 
-    post monthly_review_receipt_searches_url(@review), params: { entry_id: @entry.id, document_id: "42" }
+    perform_enqueued_jobs do
+      post monthly_review_receipt_searches_url(@review), params: { entry_id: @entry.id, document_id: "42" }
+    end
 
     link = @entry.transaction.receipt_links.sole
     assert link.linked?

@@ -6,6 +6,10 @@
 #                           the hint wins where they disagree
 #   learned_suggestion   -- category only, from the family's history, no LLM
 #
+# The model is asked through Ai::Generations::AnnotateTransaction, which runs
+# only in a job: a request from the web claims its row and queues
+# MonthlyReview::ReadReceiptJob, which calls #build.
+#
 # Every proposal is stored as a TransactionAnnotationSuggestion keyed by its
 # input and generation (prompt version and content language), so the same
 # receipt or hint never reaches the LLM twice while neither changes. Provider
@@ -64,8 +68,8 @@ class Transaction::AnnotationSuggester
     TransactionAnnotationSuggestion.input_hash_for(source, [ generation, receipt_link&.document_id, hint.presence ].compact.join("|"))
   end
 
-  # Whether a suggestion failure points at the LLM provider rather than at
-  # Paperless or the receipt itself.
+  # Whether a suggestion failure points at the AI rather than at Paperless or
+  # the receipt itself.
   def self.llm_failure?(error)
     !error.is_a?(ReceiptError) && !error.is_a?(Provider::Paperless::Error)
   end
@@ -104,6 +108,16 @@ class Transaction::AnnotationSuggester
       suggestion.input_hash == input_hash(suggestion.source.to_sym, receipt_link: suggestion.receipt_link, hint: suggestion.hint_text)
   end
 
+  # Whether the AI may build proposals for this family and user.
+  def available?
+    Ai.available?(:annotate_transaction, family: family, user: user)
+  end
+
+  # Builds the proposal of a row claimed by #request_suggestion, in a job.
+  def build(suggestion)
+    run(suggestion.entry, source: suggestion.source.to_sym, receipt_link: suggestion.receipt_link, hint: suggestion.hint_text)
+  end
+
   def suggest_from_receipt(entry, receipt_link)
     run(entry, source: :receipt, receipt_link: receipt_link, hint: nil)
   end
@@ -115,9 +129,9 @@ class Transaction::AnnotationSuggester
   # A proposal someone asked for: from `receipt_link`, or from `hint` (read
   # together with the transaction's chosen receipt). The input is claimed
   # first, so a run that another request or the background prefetch owns is
-  # never started twice; its row comes back pending instead. A stored result
-  # is returned as is unless `regenerate`, and a failed one is run again only
-  # with `retry_failed`.
+  # never started twice, and a claimed one is built by a job: the row comes
+  # back pending either way. A stored result is returned as is unless
+  # `regenerate`, and a failed one is run again only with `retry_failed`.
   def request_suggestion(entry, receipt_link: nil, hint: nil, retry_failed: true, regenerate: false)
     input = hint.nil? ? { source: :receipt, receipt_link: receipt_link, hint: nil } : hint_input(entry, hint)
     hash = input_hash(input[:source], receipt_link: input[:receipt_link], hint: input[:hint])
@@ -126,7 +140,10 @@ class Transaction::AnnotationSuggester
       family: family, source: input[:source].to_s, receipt_link: input[:receipt_link], hint_text: input[:hint].presence
     )
 
-    claimed ? run(entry, **input) : entry.annotation_suggestions.find_by!(input_hash: hash)
+    return entry.annotation_suggestions.find_by!(input_hash: hash) unless claimed
+
+    MonthlyReview::ReadReceiptJob.perform_later(claimed, user)
+    claimed
   end
 
   # nil when the history has no answer or the answer is the current category.
@@ -149,9 +166,10 @@ class Transaction::AnnotationSuggester
     suggestion
   end
 
-  # The provider_key failures are logged under, e.g. "openai".
+  # The provider_key failures are logged under: the AI endpoint's name, e.g.
+  # "openai".
   def llm_provider_key
-    llm_provider && llm_provider.class.name.demodulize.underscore
+    Ai.plan(:annotate_transaction, family: family, user: user)&.route&.endpoint&.name&.to_s || "ai"
   end
 
   private
@@ -200,14 +218,8 @@ class Transaction::AnnotationSuggester
       raise ReceiptError, "Receipt link #{receipt_link.id} does not belong to this transaction"
     end
 
-    def llm_provider
-      @llm_provider ||= Provider::Registry.preferred_llm_provider
-    end
-
     def request_annotation(entry, receipt_link, hint, rule_set_fields)
-      raise Error, "No LLM provider configured" unless llm_provider
-
-      response = llm_provider.suggest_transaction_annotation(
+      prompt = Transaction::AnnotationPrompt.new(
         transaction: transaction_context(entry),
         receipt_text: receipt_link && receipt_text(receipt_link),
         hint: hint.presence,
@@ -217,12 +229,13 @@ class Transaction::AnnotationSuggester
         tags: family.tags.alphabetically.pluck(:name),
         locale: family.ai_interface_locale_for(user),
         content_locale: family.ai_content_locale_for(user),
-        rule_set_fields: rule_set_fields,
-        family: family
+        rule_set_fields: rule_set_fields
       )
-      raise Error, "Provider failed: #{response.error&.message}" unless response.success?
+      result = Ai::Generations::AnnotateTransaction.new(prompt: prompt, family: family, user: user).call
+      raise Error, "AI unavailable: #{result.availability.reason}" if result.unavailable?
+      raise result.error if result.error
 
-      response.data
+      result.value
     end
 
     def receipt_text(receipt_link)

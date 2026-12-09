@@ -68,7 +68,7 @@ class MonthlyReview::SuggestionPrefetch
     end
 
     def runnable?
-      review.suggestions_available?
+      review.suggestions_available?(user)
     end
 
     # [entry, receipt_link] pairs whose receipt has no suggestion yet or one

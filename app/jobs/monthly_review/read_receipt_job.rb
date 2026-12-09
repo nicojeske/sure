@@ -1,14 +1,15 @@
-# Reads one card's receipt (MonthlyReview#read_receipt_later claimed it) and
-# refreshes the card. On the high-priority AI queue: someone is looking at
-# that card.
+# Builds one card's proposal from its receipt or hint (MonthlyReview#read_receipt_later
+# or Transaction::AnnotationSuggester#request_suggestion claimed it) and
+# refreshes the card. On annotate_transaction's AI queue: someone is looking
+# at that card.
 class MonthlyReview::ReadReceiptJob < ApplicationJob
-  queue_as :ai_high_priority
+  queue_as { Ai::Routes.queue_for(:annotate_transaction) }
 
   def perform(suggestion, user)
-    return unless suggestion.pending? && suggestion.receipt_link && user.family_id == suggestion.family_id
+    return unless suggestion.pending? && user.family_id == suggestion.family_id
 
     entry = suggestion.entry
-    Transaction::AnnotationSuggester.new(suggestion.family, user: user).suggest_from_receipt(entry, suggestion.receipt_link)
+    Transaction::AnnotationSuggester.new(suggestion.family, user: user).build(suggestion)
     Turbo::StreamsChannel.broadcast_refresh_to(suggestion.family, :monthly_review, entry)
   end
 end

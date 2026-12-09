@@ -1,10 +1,12 @@
 # A typed hint ("Apfelentkerner + Handwärmer") for the card's transaction:
-# the AI builds a proposal from it (plus the card's receipt, if any) and the
-# card shows that proposal next.
+# the AI builds a proposal from it (plus the card's receipt, if any) in the
+# background, and the card shows it once it is ready.
 class MonthlyReviews::HintsController < ApplicationController
   include MonthlyReviewScoped
+  include AiFeatureGuard
 
   before_action :set_entry
+  requires_ai :annotate_transaction
 
   def create
     text = params[:hint].to_s.strip

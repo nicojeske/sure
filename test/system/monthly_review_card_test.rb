@@ -140,18 +140,10 @@ class MonthlyReviewCardTest < ApplicationSystemTestCase
   end
 
   test "Enter in the hint input sends the hint once" do
-    calls = Concurrent::AtomicFixnum.new
-    result = Provider::LlmConcept::TransactionAnnotation.new(
+    requests = stub_ai(:annotate_transaction, returns: {
       name: "Corer and warmers", merchant_name: nil, category_name: nil, tag_names: [], notes: nil,
-      receipt_total: nil, split: nil, confidence: 0.9, rationale: "From the hint"
-    )
-    provider = Object.new
-    provider.define_singleton_method(:suggest_transaction_annotation) do |**|
-      calls.increment
-      sleep 1
-      Provider::Response.new(success?: true, data: result, error: nil)
-    end
-    Provider::Registry.stubs(:preferred_llm_provider).returns(provider)
+      receipt_total: nil, split: nil, confidence: 0.9, rationale: "From the hint", rule_proposal: nil
+    })
 
     visit monthly_review_card_path(@review, entry_id: @plain.id)
     assert_card @plain, state: "empty"
@@ -159,9 +151,14 @@ class MonthlyReviewCardTest < ApplicationSystemTestCase
     send_keys "h"
     find("[data-review-card-target='hint']").send_keys("corer + warmers", :enter, :enter)
 
+    assert_card @plain, state: "loading"
+    assert_equal 1, @plain.annotation_suggestions.count
+    perform_enqueued_jobs(only: MonthlyReview::ReadReceiptJob)
+
+    visit monthly_review_card_path(@review, entry_id: @plain.id)
     assert_card @plain, state: "proposal"
     assert_text "Corer and warmers"
-    assert_equal 1, calls.value
+    assert_equal 1, requests.size
     assert_not @plain.reload.reviewed?
   end
 

@@ -3,6 +3,9 @@
 # Applied proposals stay as they are.
 class MonthlyReviews::PrefetchesController < ApplicationController
   include MonthlyReviewScoped
+  include AiFeatureGuard
+
+  requires_ai :annotate_transaction
 
   def create
     @monthly_review.prefetch_suggestions_later(Current.user, include_transfers: include_transfers?, force: true)

@@ -16,7 +16,9 @@ class MonthlyReviews::HintsControllerTest < ActionDispatch::IntegrationTest
 
     suggestion = @entry.annotation_suggestions.sole
     assert suggestion.hint?
-    assert suggestion.ready?
+    assert suggestion.pending?
+    perform_enqueued_jobs
+    assert suggestion.reload.ready?
     assert_equal "Apfelentkerner + Handwärmer", suggestion.hint_text
     assert_redirected_to monthly_review_card_path(@review, entry_id: @entry.id, suggestion_id: suggestion.id)
   end

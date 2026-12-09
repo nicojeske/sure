@@ -1,9 +1,9 @@
 # Prefetches a review's receipt-backed proposals in batches: each run handles
-# BATCH_SIZE receipts and queues the next batch, so a card's own receipt read
-# (ReadReceiptJob, ai_high_priority) runs in between on a single AI thread
-# instead of waiting for the whole month.
+# BATCH_SIZE receipts and queues the next batch on the background AI lane, so
+# a card's own read (ReadReceiptJob, interactive lane) goes first instead of
+# waiting for the whole month.
 class MonthlyReview::PrefetchSuggestionsJob < ApplicationJob
-  queue_as :ai_low_priority
+  queue_as { Ai::Routes::QUEUES.fetch(:background) }
 
   BATCH_SIZE = 10
 

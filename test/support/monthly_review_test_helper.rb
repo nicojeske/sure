@@ -1,6 +1,6 @@
 # Shared setup for the monthly review card tests: an October 2026 review for
 # the family admin with preview features on, transactions in it, and a
-# stubbed LLM provider that never reaches the network.
+# stubbed AI (stub_ai) that never reaches the network.
 module MonthlyReviewTestHelper
   include EntriesTestHelper
 
@@ -14,6 +14,7 @@ module MonthlyReviewTestHelper
     @family.accounts.each { |account| account.entries.delete_all }
     @connection = paperless_connections(:one)
     @review = MonthlyReview.for(@family, REVIEW_DATE)
+    use_ai_routes
   end
 
   def review_transaction(name, day: 5, amount: 20, **attributes)
@@ -27,21 +28,21 @@ module MonthlyReviewTestHelper
     )
   end
 
+  # Answers annotate_transaction requests with this proposal, `times` times at
+  # most. Returns the requests sent.
   def stub_llm(name: "Coffee beans", category: nil, notes: nil, times: 1)
-    provider = mock("llm")
-    result = Provider::LlmConcept::TransactionAnnotation.new(
+    answer = {
       name: name, merchant_name: nil, category_name: category&.name, tag_names: [], notes: notes,
-      receipt_total: nil, split: nil, confidence: 0.9, rationale: "From the receipt"
-    )
-    provider.expects(:suggest_transaction_annotation).times(times).returns(Provider::Response.new(success?: true, data: result, error: nil))
-    Provider::Registry.stubs(:preferred_llm_provider).returns(provider)
-    provider
+      receipt_total: nil, split: nil, confidence: 0.9, rationale: "From the receipt", rule_proposal: nil
+    }
+    requests = stub_ai(:annotate_transaction) do
+      flunk "expected at most #{times} AI request(s)" if requests.size > times
+      answer
+    end
   end
 
   def forbid_llm
-    provider = mock("llm")
-    provider.expects(:suggest_transaction_annotation).never
-    Provider::Registry.stubs(:preferred_llm_provider).returns(provider)
+    stub_ai(:annotate_transaction) { flunk "the AI should not be asked" }
   end
 
   def ready_suggestion(entry, source: "receipt", receipt_link: nil, status: "ready", hint: nil, **payload)
