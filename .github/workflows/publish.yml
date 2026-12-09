@@ -587,16 +587,18 @@ jobs:
   desktop:
     name: Build macOS Desktop App
     needs: [prepare, merge]
-    if: needs.prepare.outputs.release == 'true'
+    # Fork: releases ship only the Docker image, so the DMG is built upstream only.
+    if: needs.prepare.outputs.release == 'true' && github.repository == 'we-promise/sure'
     uses: ./.github/workflows/desktop-release.yml
     secrets: inherit
 
   release:
     name: Create GitHub Release
-    # Forks skip the mobile and Helm jobs, so they only need the image and desktop builds.
+    # Forks skip the mobile, Helm and desktop jobs, so they only need the image.
     if: >-
       !cancelled() && needs.prepare.outputs.release == 'true' &&
-      needs.merge.result == 'success' && needs.desktop.result == 'success' &&
+      needs.merge.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.desktop.result) &&
       contains(fromJSON('["success", "skipped"]'), needs.mobile.result) &&
       contains(fromJSON('["success", "skipped"]'), needs.helm.result)
     needs: [prepare, merge, mobile, desktop, helm]
@@ -629,6 +631,7 @@ jobs:
           path: ${{ runner.temp }}/helm-artifacts
 
       - name: Download desktop DMG artifact
+        if: needs.desktop.result == 'success'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: desktop-release-dmg
