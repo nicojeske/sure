@@ -68,8 +68,9 @@ module MonthlyReviewScoped
 
     # Runs a user-requested suggestion unless a run for the same input is
     # still in flight (usually the background prefetch); the card then shows
-    # a spinner and refreshes when that run is done.
+    # a spinner and refreshes when that run is done. A stored proposal is
+    # built again when the request asks to regenerate it.
     def request_suggestion(receipt_link: nil, hint: nil)
-      suggester.request_suggestion(@entry, receipt_link: receipt_link, hint: hint)
+      suggester.request_suggestion(@entry, receipt_link: receipt_link, hint: hint, regenerate: params[:regenerate] == "1")
     end
 end

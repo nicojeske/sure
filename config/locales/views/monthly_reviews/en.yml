@@ -12,6 +12,7 @@ en:
         edited: Edited by you
         learned: Learned
         mismatch: The receipt total doesn't match this transaction, so no split is proposed.
+        regenerate: Read again
         sources:
           hint: From your hint
           learned: Learned
@@ -111,7 +112,7 @@ en:
           still_reading: Still reading. The card updates when the proposal is ready.
         receipt_column: Receipt
         refresh: Refresh suggestions
-        refresh_hint: Reads the receipts of this month again in the background and retries failed ones
+        refresh_hint: Reads the receipts of this month again in the background and rebuilds every proposal not yet applied
         summary: Summary
         title: Review %{month}
       split:

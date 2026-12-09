@@ -21,6 +21,20 @@ class MonthlyReviews::HintsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to monthly_review_card_path(@review, entry_id: @entry.id, suggestion_id: suggestion.id)
   end
 
+  test "the same hint reuses its proposal unless asked to regenerate" do
+    stub_llm(name: "Apfelentkerner", times: 2)
+    post monthly_review_hints_url(@review), params: { entry_id: @entry.id, hint: "corer" }
+    suggestion = @entry.annotation_suggestions.sole
+
+    post monthly_review_hints_url(@review), params: { entry_id: @entry.id, hint: "corer" }
+    travel 1.second do
+      post monthly_review_hints_url(@review), params: { entry_id: @entry.id, hint: "corer", regenerate: "1" }
+    end
+
+    assert_equal suggestion, @entry.annotation_suggestions.sole
+    assert_redirected_to monthly_review_card_path(@review, entry_id: @entry.id, suggestion_id: suggestion.id)
+  end
+
   test "a blank hint does not call the LLM" do
     forbid_llm
 

@@ -299,6 +299,33 @@ class MonthlyReviews::CardsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to monthly_review_card_path(@review, entry_id: @first.id, suggestion_id: suggestion.id)
   end
 
+  test "suggest returns a ready proposal as is and builds it again when asked to regenerate" do
+    link = link_receipt(@first, document_id: 7)
+    ready = ready_suggestion(@first, receipt_link: link, name: "Coffee")
+    ready.update_columns(updated_at: 1.minute.ago)
+    Provider::Paperless.any_instance.stubs(:document).with(7).returns({ "content" => "Espresso 9.99" })
+    stub_llm(name: "Espresso beans")
+
+    patch monthly_review_card_url(@review), params: { decision: "suggest", entry_id: @first.id, receipt_link_id: link.id }
+    assert_equal "Coffee", ready.reload.payload["name"]
+
+    patch monthly_review_card_url(@review), params: { decision: "suggest", entry_id: @first.id, receipt_link_id: link.id, regenerate: "1" }
+    assert_equal "Espresso beans", ready.reload.payload["name"]
+    assert_redirected_to monthly_review_card_path(@review, entry_id: @first.id, suggestion_id: ready.id)
+  end
+
+  test "a proposal offers to read it again, an edit does not" do
+    link = link_receipt(@first, document_id: 1)
+    ready_suggestion(@first, receipt_link: link, name: "Espresso beans")
+
+    get monthly_review_card_url(@review, entry_id: @first.id)
+    assert_select "[data-review-regenerate] input[name=regenerate][value='1']"
+
+    @first.annotation_suggestions.update_all(payload: { "name" => "Espresso beans", "edited" => true })
+    get monthly_review_card_url(@review, entry_id: @first.id)
+    assert_select "[data-review-regenerate]", 0
+  end
+
   test "suggest does not call the LLM while the same receipt is in flight" do
     link = link_receipt(@first, document_id: 7)
     pending = ready_suggestion(@first, receipt_link: link, status: "pending")

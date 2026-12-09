@@ -1,0 +1,17 @@
+<%# Asks the AI for the card's proposal again: from its hint, else from its
+    receipt. `regenerate` builds a proposal that is already there anew. %>
+<%# locals: (card:, text:, regenerate: false, variant: :outline) %>
+<% params = { entry_id: card.entry.id, include_transfers: ("1" if include_transfers?), regenerate: ("1" if regenerate) } %>
+<% if card.suggestion&.hint? %>
+  <%= render DS::Button.new(
+        text: text, variant: variant, size: :sm, icon: "refresh-cw",
+        href: monthly_review_hints_path(@monthly_review), method: :post,
+        params: params.merge(hint: card.suggestion.hint_text).compact
+      ) %>
+<% elsif (link = card.suggestion&.receipt_link || card.receipt_link) %>
+  <%= render DS::Button.new(
+        text: text, variant: variant, size: :sm, icon: "refresh-cw",
+        href: monthly_review_card_path(@monthly_review), method: :patch,
+        params: params.merge(decision: "suggest", receipt_link_id: link.id).compact
+      ) %>
+<% end %>
