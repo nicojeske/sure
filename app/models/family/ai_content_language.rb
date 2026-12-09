@@ -28,6 +28,21 @@ module Family::AiContentLanguage
     "zh-TW" => "繁體中文"
   }.freeze
 
+  # English names for prompts, where a bare locale code is easy to overlook.
+  PROMPT_NAMES = {
+    "ca" => "Catalan", "de" => "German", "en" => "English", "es" => "Spanish", "fr" => "French",
+    "hu" => "Hungarian", "it" => "Italian", "nb" => "Norwegian Bokmål", "nl" => "Dutch", "pl" => "Polish",
+    "pt-BR" => "Brazilian Portuguese", "pt-PT" => "European Portuguese", "ro" => "Romanian", "ru" => "Russian",
+    "tr" => "Turkish", "uk" => "Ukrainian", "vi" => "Vietnamese", "zh-CN" => "Simplified Chinese",
+    "zh-TW" => "Traditional Chinese"
+  }.freeze
+
+  # "German (de)"; the bare code for a locale without a name.
+  def self.prompt_language(locale)
+    name = PROMPT_NAMES[locale.to_s]
+    name ? "#{name} (#{locale})" : locale.to_s
+  end
+
   def self.locales
     I18n.available_locales.map(&:to_s) & LanguagesHelper::SUPPORTED_LOCALES
   end

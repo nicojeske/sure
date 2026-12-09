@@ -268,7 +268,7 @@ class MonthlyReview::Card
     def receipt_suggestion
       return nil unless (link = receipt_choice.link)
 
-      input_hash = Transaction::AnnotationSuggester.input_hash(:receipt, receipt_link: link)
+      input_hash = suggester.input_hash(:receipt, receipt_link: link)
       suggestions.find { |suggestion| suggestion.input_hash == input_hash && open_proposal?(suggestion) }
     end
 
@@ -278,13 +278,18 @@ class MonthlyReview::Card
     end
 
     # A proposal the card may still offer. Edits saved from edit mode are
-    # offered only while the URL names them.
+    # offered only while the URL names them, and proposals built with an
+    # older prompt or content language not at all.
     def open_proposal?(suggestion)
-      suggestion.status.in?(OPEN_STATUSES) && !suggestion.edited?
+      suggestion.status.in?(OPEN_STATUSES) && !suggestion.edited? && suggester.current?(suggestion)
+    end
+
+    def suggester
+      @suggester ||= Transaction::AnnotationSuggester.new(review.family, user: user)
     end
 
     def learned_suggestion
-      suggestion = Transaction::AnnotationSuggester.new(review.family, user: user).learned_suggestion(entry)
+      suggestion = suggester.learned_suggestion(entry)
       suggestion if suggestion&.applicable?
     end
 

@@ -12,6 +12,7 @@ de:
         edited: Von dir bearbeitet
         learned: Gelernt
         mismatch: Die Summe des Belegs passt nicht zu dieser Buchung, deshalb wird keine Aufteilung vorgeschlagen.
+        regenerate: Neu lesen
         sources:
           hint: Aus deinem Hinweis
           learned: Gelernt
@@ -111,7 +112,7 @@ de:
           still_reading: Wird noch gelesen. Die Karte aktualisiert sich, sobald der Vorschlag fertig ist.
         receipt_column: Beleg
         refresh: Vorschläge aktualisieren
-        refresh_hint: Liest die Belege dieses Monats im Hintergrund neu und wiederholt fehlgeschlagene
+        refresh_hint: Liest die Belege dieses Monats im Hintergrund neu und erstellt alle noch nicht übernommenen Vorschläge neu
         summary: Zusammenfassung
         title: "%{month} prüfen"
       split:

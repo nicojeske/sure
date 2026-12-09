@@ -21,5 +21,10 @@
     <% if card.rationale %>
       <span class="truncate text-xs text-subdued" title="<%= card.rationale %>"><%= card.rationale %></span>
     <% end %>
+    <% if card.proposal? && !card.edited? && !card.learned? %>
+      <div class="ml-auto shrink-0" data-review-regenerate>
+        <%= render "monthly_reviews/cards/read_button", card: card, text: t(".regenerate"), regenerate: true, variant: :ghost %>
+      </div>
+    <% end %>
   </div>
 <% end %>

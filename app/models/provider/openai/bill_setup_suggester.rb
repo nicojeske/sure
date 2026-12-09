@@ -98,7 +98,7 @@ class Provider::Openai::BillSetupSuggester
     def name_language_rule
       return "" if content_locale.blank?
 
-      "\n- name: in the language of locale \"#{content_locale}\"; brand names stay as they are."
+      "\n- name: in #{Family::AiContentLanguage.prompt_language(content_locale)}; brand names stay as they are."
     end
 
     def user_message

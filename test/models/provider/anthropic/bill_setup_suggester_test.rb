@@ -36,7 +36,7 @@ class Provider::Anthropic::BillSetupSuggesterTest < ActiveSupport::TestCase
 
   test "asks for the bill name in the content language" do
     client = stub_client(build_response(content: [ suggestion_block ]), expect_request: ->(params) {
-      assert_match(/name: .*language of locale "de"/, params[:system_].squish)
+      assert_match(/name: in German \(de\)/, params[:system_].squish)
     })
 
     suggester(client, model: "claude-haiku-4-5", content_locale: "de").suggest

@@ -7,7 +7,8 @@
 #   learned_suggestion   -- category only, from the family's history, no LLM
 #
 # Every proposal is stored as a TransactionAnnotationSuggestion keyed by its
-# input, so the same receipt or hint never reaches the LLM twice. Provider
+# input and generation (prompt version and content language), so the same
+# receipt or hint never reaches the LLM twice while neither changes. Provider
 # output is normalized here: names resolve to this family's records, unknown
 # categories and tags are dropped, a split survives only when it is safe to
 # apply as-is, and fields a rule set are only proposed when a hint asks.
@@ -16,6 +17,10 @@ class Transaction::AnnotationSuggester
   # The receipt cannot be used (wrong transaction or family, no OCR text);
   # the LLM is not involved.
   ReceiptError = Class.new(Error)
+
+  # Part of every proposal's input_hash: bump it whenever the prompt or the
+  # normalization changes, so stored proposals are built again.
+  PROMPT_VERSION = 2
 
   MAX_RECEIPT_CHARS = 6_000
   MAX_EXAMPLES = 5
@@ -53,9 +58,10 @@ class Transaction::AnnotationSuggester
     ReceiptChoice.new(link: nil, candidates: suggested.select { |link| top.score.to_f - link.score.to_f < CLEAR_CUT_MARGIN })
   end
 
-  # The input_hash a proposal from this receipt and/or hint is stored under.
-  def self.input_hash(source, receipt_link: nil, hint: nil)
-    TransactionAnnotationSuggestion.input_hash_for(source, [ receipt_link&.document_id, hint.presence ].compact.join("|"))
+  # The input_hash a proposal from this receipt and/or hint is stored under;
+  # `generation` is the suggester's #generation.
+  def self.input_hash(source, generation:, receipt_link: nil, hint: nil)
+    TransactionAnnotationSuggestion.input_hash_for(source, [ generation, receipt_link&.document_id, hint.presence ].compact.join("|"))
   end
 
   # Whether a suggestion failure points at the LLM provider rather than at
@@ -80,6 +86,24 @@ class Transaction::AnnotationSuggester
     @user = user
   end
 
+  # What a proposal built now depends on besides its input.
+  def generation
+    "v#{PROMPT_VERSION}:#{family.ai_content_locale_for(user)}"
+  end
+
+  # The input_hash for this suggester's generation.
+  def input_hash(source, receipt_link: nil, hint: nil)
+    self.class.input_hash(source, generation: generation, receipt_link: receipt_link, hint: hint)
+  end
+
+  # Whether `suggestion` was built with the current prompt and content
+  # language; older ones are not offered again. Learned proposals hold no
+  # LLM text and always are.
+  def current?(suggestion)
+    suggestion.learned? ||
+      suggestion.input_hash == input_hash(suggestion.source.to_sym, receipt_link: suggestion.receipt_link, hint: suggestion.hint_text)
+  end
+
   def suggest_from_receipt(entry, receipt_link)
     run(entry, source: :receipt, receipt_link: receipt_link, hint: nil)
   end
@@ -92,15 +116,17 @@ class Transaction::AnnotationSuggester
   # together with the transaction's chosen receipt). The input is claimed
   # first, so a run that another request or the background prefetch owns is
   # never started twice; its row comes back pending instead. A stored result
-  # is returned as is, and a failed one is run again only with `retry_failed`.
-  def request_suggestion(entry, receipt_link: nil, hint: nil, retry_failed: true)
+  # is returned as is unless `regenerate`, and a failed one is run again only
+  # with `retry_failed`.
+  def request_suggestion(entry, receipt_link: nil, hint: nil, retry_failed: true, regenerate: false)
     input = hint.nil? ? { source: :receipt, receipt_link: receipt_link, hint: nil } : hint_input(entry, hint)
-    input_hash = self.class.input_hash(input[:source], receipt_link: input[:receipt_link], hint: input[:hint])
+    hash = input_hash(input[:source], receipt_link: input[:receipt_link], hint: input[:hint])
     claimed = TransactionAnnotationSuggestion.claim_for(
-      entry, input_hash: input_hash, retry_failed: retry_failed, family: family, source: input[:source].to_s
+      entry, input_hash: hash, retry_failed: retry_failed, redo_ready_before: (Time.current if regenerate),
+      family: family, source: input[:source].to_s, receipt_link: input[:receipt_link], hint_text: input[:hint].presence
     )
 
-    claimed ? run(entry, **input) : entry.annotation_suggestions.find_by!(input_hash: input_hash)
+    claimed ? run(entry, **input) : entry.annotation_suggestions.find_by!(input_hash: hash)
   end
 
   # nil when the history has no answer or the answer is the current category.
@@ -138,7 +164,7 @@ class Transaction::AnnotationSuggester
       @last_error = nil
       suggestion = TransactionAnnotationSuggestion.find_or_create_for!(
         entry,
-        input_hash: self.class.input_hash(source, receipt_link: receipt_link, hint: hint),
+        input_hash: input_hash(source, receipt_link: receipt_link, hint: hint),
         family: family, source: source.to_s
       )
       return suggestion if suggestion.ready? || suggestion.applied? || suggestion.reverted?

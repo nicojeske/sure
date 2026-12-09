@@ -6,21 +6,7 @@
   <%= icon "loader-circle", class: "animate-spin" %> <%= t(".busy") %>
 <% end %>
 
-<% retry_button = capture do %>
-  <% if card.suggestion&.hint? %>
-    <%= render DS::Button.new(
-          text: t(".retry"), variant: :outline, size: :sm, icon: "refresh-cw",
-          href: monthly_review_hints_path(@monthly_review), method: :post,
-          params: { entry_id: card.entry.id, hint: card.suggestion.hint_text, include_transfers: ("1" if include_transfers?) }.compact
-        ) %>
-  <% elsif (link = card.suggestion&.receipt_link || card.receipt_link) %>
-    <%= render DS::Button.new(
-          text: card.state == :unread ? t(".read_now") : t(".retry"), variant: :outline, size: :sm, icon: "refresh-cw",
-          href: monthly_review_card_path(@monthly_review), method: :patch,
-          params: { decision: "suggest", entry_id: card.entry.id, receipt_link_id: link.id, include_transfers: ("1" if include_transfers?) }.compact
-        ) %>
-  <% end %>
-<% end %>
+<% retry_button = render("monthly_reviews/cards/read_button", card: card, text: card.state == :unread && !card.suggestion&.hint? ? t(".read_now") : t(".retry")) %>
 
 <% case card.state %>
 <% when :loading %>
