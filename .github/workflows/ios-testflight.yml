@@ -26,6 +26,8 @@ permissions:
 
 jobs:
   validate-release:
+    # Fork: no TestFlight credentials and no iOS release, so nothing runs here.
+    if: github.repository == 'we-promise/sure'
     runs-on: ubuntu-latest
     outputs:
       eligible: ${{ steps.release.outputs.eligible }}
