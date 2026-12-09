@@ -5,7 +5,7 @@ class Provider::Openai::BillSetupSuggesterTest < ActiveSupport::TestCase
     content = { name: "Fitnessstudio", amount: 40, frequency: "monthly" }.to_json
     client = mock
     client.expects(:chat).with do |parameters:|
-      assert_match(/name: .*language of locale "de"/, parameters[:messages].first[:content].squish)
+      assert_match(/name: in German \(de\)/, parameters[:messages].first[:content].squish)
       true
     end.returns({ "choices" => [ { "message" => { "content" => content } } ], "usage" => nil })
 
